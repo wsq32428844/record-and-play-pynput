@@ -3,6 +3,7 @@ from pynput import keyboard
 import time
 import json
 import sys
+import signal
 
 n = len(sys.argv)
 
@@ -49,7 +50,7 @@ def on_move(x, y):
             if storage[-1]['action'] != "moved":
                 json_object = {'action':'moved', 'x':x, 'y':y, '_time':time.time()}
                 storage.append(json_object)
-            elif storage[-1]['action'] == "moved" and time.time() - storage[-1]['_time'] > 0.02:
+            elif storage[-1]['action'] == "moved":
                 json_object = {'action':'moved', 'x':x, 'y':y, '_time':time.time()}
                 storage.append(json_object)
         else:
@@ -57,9 +58,13 @@ def on_move(x, y):
             storage.append(json_object)
     else:
         if len(storage) >= 1:
-            if (storage[-1]['action'] == "pressed" and storage[-1]['button'] == 'Button.left') or (storage[-1]['action'] == "moved" and time.time() - storage[-1]['_time'] > 0.02):
+            if (storage[-1]['action'] == "pressed" and storage[-1]['button'] == 'Button.left') or (storage[-1]['action'] == "moved"):
                 json_object = {'action':'moved', 'x':x, 'y':y, '_time':time.time()}
                 storage.append(json_object)
+        else:
+            # Record the first mouse movement even when record_all is False
+            json_object = {'action':'moved', 'x':x, 'y':y, '_time':time.time()}
+            storage.append(json_object)
 
 def on_click(x, y, button, pressed):
     json_object = {'action':'pressed' if pressed else 'released', 'button':str(button), 'x':x, 'y':y, '_time':time.time()}
@@ -86,6 +91,20 @@ mouse_listener = mouse.Listener(
         on_click=on_click,
         on_scroll=on_scroll,
         on_move=on_move)
+
+# Handle SIGTERM to save recording when process is terminated
+def signal_handler(signal_num, frame):
+    # Stop the listeners
+    keyboard_listener.stop()
+    mouse_listener.stop()
+    
+    # Save the recording
+    with open('data/{}.txt'.format(name_of_recording), 'w') as outfile:
+        json.dump(storage, outfile)
+    
+    sys.exit(0)
+
+signal.signal(signal.SIGTERM, signal_handler)
 
 keyboard_listener.start()
 mouse_listener.start()
